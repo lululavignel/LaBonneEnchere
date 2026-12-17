@@ -1,0 +1,40 @@
+{
+  "info": {
+    "name": "Enchères API",
+    "description": "Collection de requêtes pour l'API de la plateforme d'enchères. Sélectionner l'environnement « Enchères - Local ».",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Santé",
+      "item": [
+        {
+          "name": "Vérification de santé (API + base de données)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Base de données joignable', () => {",
+                  "  pm.expect(pm.response.json().baseDeDonnees.statut).to.eql('disponible');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{urlBase}}/api/health",
+              "host": ["{{urlBase}}"],
+              "path": ["api", "health"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: encheres-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-encheres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-encheres}
+      POSTGRES_DB: ${DB_NAME:-encheres}
+    ports:
+      - "${DB_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Scripts exécutés uniquement à la première création du volume
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:

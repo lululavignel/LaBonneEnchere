@@ -1,0 +1,82 @@
+classDiagram
+    direction LR
+
+    namespace Agregat_Particulier {
+        class Particulier {
+            <<racine>>
+            id
+            nom
+        }
+    }
+
+    namespace Agregat_Objet {
+        class Objet {
+            <<racine>>
+            id
+            description
+            proprietaireId
+        }
+    }
+
+    namespace Agregat_Vente {
+        class Vente {
+            <<racine>>
+            id
+            vendeurId
+            objetId
+            statut : StatutVente
+            dateClotureEffective
+            resultat : ResultatVente
+            deposerEnchere()
+            annuler()
+            cloturer()
+        }
+        class Enchere {
+            <<entité interne>>
+            id
+            encherisseurId
+            montant : Montant
+            date
+        }
+        class ConditionsDeVente {
+            <<objet-valeur>>
+            prixDepart : Montant
+            incrementMinimal : Montant
+            prixReserve : Montant [0..1]
+            periode : PeriodeDeVente
+        }
+        class PeriodeDeVente {
+            <<objet-valeur>>
+            dateOuverture
+            dateCloture
+        }
+        class Montant {
+            <<objet-valeur>>
+            valeur
+        }
+        class StatutVente {
+            <<objet-valeur>>
+            Créée
+            Ouverte
+            Clôturée
+            Annulée
+        }
+        class ResultatVente {
+            <<objet-valeur>>
+            Adjugée : acquereurId, montant
+            SansAcquereur
+        }
+    }
+
+    Vente "1" *-- "0..*" Enchere : reçoit
+    Vente "1" *-- "1" ConditionsDeVente : définie par
+    ConditionsDeVente *-- PeriodeDeVente
+    ConditionsDeVente *-- Montant
+    Vente *-- StatutVente
+    Vente *-- "0..1" ResultatVente
+
+    Particulier "1" <.. "0..*" Vente : vendeurId (rôle vendeur)
+    Particulier "1" <.. "0..*" Enchere : encherisseurId (rôle enchérisseur)
+    Particulier "0..1" <.. "0..*" ResultatVente : acquereurId (rôle acquéreur)
+    Objet "1" <.. "0..*" Vente : objetId (concerne)
+    Particulier "1" <.. "0..*" Objet : proprietaireId (possède)
