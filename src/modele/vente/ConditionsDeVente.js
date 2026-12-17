@@ -23,8 +23,8 @@ export class ConditionsDeVente {
   get dateOuverture() { return this.#periode.dateOuverture; }
   get dateCloture() { return this.#periode.dateCloture; }
 
-  // Le prix de réserve est atteint s'il n'existe pas, ou si le montant l'égale ou le dépasse
-  reserveAtteintePar(montant) {
-    return this.#prixReserve === null || Montant.depuis(montant).estSuperieurOuEgalA(this.#prixReserve);
+  estSuperieurAuPrixDeReserve(montant) {
+    if (this.#prixReserve === null) return true;
+    return Montant.depuis(montant).estSuperieurOuEgalA(this.#prixReserve);
   }
 }

@@ -52,14 +52,15 @@ test('les dates exposées par une période sont des copies', () => {
   assert.deepEqual(periode.dateCloture, new Date('2026-03-01T12:00:00Z'));
 });
 
-test('le prix de réserve est atteint s\'il est égalé ou s\'il n\'existe pas', () => {
+test('un montant est supérieur au prix de réserve s\'il l\'égale ou le dépasse, ou s\'il n\'y a pas de réserve', () => {
   const periode = { dateOuverture: '2026-03-01T10:00:00Z', dateCloture: '2026-03-01T12:00:00Z' };
   const avecReserve = new ConditionsDeVente({ prixDepart: 1000, incrementMinimal: 100, prixReserve: 2000, ...periode });
   const sansReserve = new ConditionsDeVente({ prixDepart: 1000, incrementMinimal: 100, ...periode });
 
-  assert.ok(avecReserve.reserveAtteintePar(2000));
-  assert.ok(!avecReserve.reserveAtteintePar(1999));
-  assert.ok(sansReserve.reserveAtteintePar(1000));
+  assert.ok(avecReserve.estSuperieurAuPrixDeReserve(2001));
+  assert.ok(avecReserve.estSuperieurAuPrixDeReserve(2000));
+  assert.ok(!avecReserve.estSuperieurAuPrixDeReserve(1999));
+  assert.ok(sansReserve.estSuperieurAuPrixDeReserve(1000));
 });
 
 test('un résultat est soit adjugé (acquéreur + montant), soit sans acquéreur', () => {

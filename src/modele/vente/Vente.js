@@ -229,7 +229,7 @@ export class Vente {
   // Adjugée au meilleur enchérisseur si le prix de réserve est atteint, sinon sans acquéreur
   #calculerResultat() {
     const meilleure = this.meilleureEnchere;
-    if (meilleure !== null && this.#conditions.reserveAtteintePar(meilleure.montant)) {
+    if (meilleure !== null && this.#conditions.estSuperieurAuPrixDeReserve(meilleure.montant)) {
       return ResultatVente.adjugee(meilleure.encherisseurId, meilleure.montant);
     }
     return ResultatVente.sansAcquereur();
