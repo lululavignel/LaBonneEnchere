@@ -1,5 +1,5 @@
 import { ErreurApplication } from '../../../application/erreurs.js';
-import { ErreurDomaine, ErreurTransitionInterdite } from '../../../modele/erreurs.js';
+import { ErreurActionNonAutorisee, ErreurDomaine, ErreurTransitionInterdite } from '../../../modele/erreurs.js';
 
 export function gestionnaireRouteIntrouvable(requete, reponse) {
   reponse.status(404).json({ erreur: `Route ${requete.method} ${requete.originalUrl} introuvable` });
@@ -9,6 +9,10 @@ export function gestionnaireRouteIntrouvable(requete, reponse) {
 export function gestionnaireErreurs(erreur, _requete, reponse, _suivant) {
   if (erreur instanceof ErreurApplication) {
     return reponse.status(erreur.statut).json({ erreur: erreur.message });
+  }
+  // Opération réservée à un autre rôle (ex. annulation par quelqu'un d'autre que le vendeur)
+  if (erreur instanceof ErreurActionNonAutorisee) {
+    return reponse.status(403).json({ erreur: erreur.message });
   }
   // Opération interdite dans l'état courant de la vente
   if (erreur instanceof ErreurTransitionInterdite) {

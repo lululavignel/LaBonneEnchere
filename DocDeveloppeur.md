@@ -47,15 +47,21 @@ Les montants sont exprimés en **centimes** (ex. `1500` = 15,00 €).
 ### Codes d'erreur
 
 Une opération interdite dans l'état courant de la vente (`ErreurTransitionInterdite`) renvoie `409`.
-Les autres règles métier violées (`ErreurDomaine`) renvoient `400`.
+Une opération réservée à un autre rôle (`ErreurActionNonAutorisee`, ex. annulation par un non-vendeur) renvoie `403`.
+Les autres règles métier violées (`ErreurDomaine` : données invalides, enchère refusée...) renvoient `400`.
 Les violations de contraintes en base renvoient `409` (doublon) ou `400` (référence inexistante).
 
 ## Architecture (couches DDD)
 
 ```
 src/
-├── modele/          # Cœur métier, sans dépendance technique : agrégat Vente (racine) et ses enchères,
-│                    #   objets valeur (Montant, ConditionsDeVente, PeriodeDeVente...) et erreurs du domaine
+├── modele/          # Cœur métier, sans dépendance technique
+│   ├── commun/      #   Objets valeur partagés (Montant, Email) et conversion des dates
+│   ├── vente/       #   Agrégat Vente : racine Vente, entité interne Enchere,
+│   │                #   objets valeur ConditionsDeVente, PeriodeDeVente, ResultatVente, StatutVente
+│   ├── particulier/ #   Particulier (vendeur, enchérisseur et acquéreur sont des rôles)
+│   ├── objet/       #   Objet mis en vente
+│   └── erreurs.js   #   Erreurs du domaine
 ├── application/     # Cas d'usage / services applicatifs, erreurs applicatives
 ├── infrastructure/  # Accès Postgres (connexions, dépôts)
 ├── interfaces/http/ # Routes Express, middlewares
@@ -71,3 +77,29 @@ Le schéma ([`db/init/01_schema.sql`](db/init/01_schema.sql)) reprend le modèle
 `particuliers`, `objets`, `ventes` (racine de l'agrégat, avec ses conditions de vente et son résultat)
 et `encheres` (enchères acceptées d'une vente). Les rôles vendeur, enchérisseur et acquéreur sont des
 colonnes (`vendeur_id`, `encherisseur_id`, `acquereur_id`) qui pointent vers `particuliers`.
+
+### Modèle du domaine
+
+Comme dans LeBonMedoc, les entités encapsulent leur état (champs privés `#`, accès en lecture seule par accesseurs)
+et valident leurs invariants dès la construction : un objet invalide ne peut pas exister.
+Les nouvelles entités sont créées via une fabrique `creer()` (id nul jusqu'à la persistance), le constructeur
+servant à la reconstitution depuis la base. Les objets valeur ([`Montant`](src/modele/commun/Montant.js),
+[`Email`](src/modele/commun/Email.js), [`PeriodeDeVente`](src/modele/vente/PeriodeDeVente.js),
+[`ConditionsDeVente`](src/modele/vente/ConditionsDeVente.js), [`ResultatVente`](src/modele/vente/ResultatVente.js))
+sont immuables, se valident eux-mêmes et se comparent par valeur (`egale()`).
+
+[`Vente`](src/modele/vente/Vente.js) est la racine de l'agrégat et le seul point d'entrée des règles métier
+(invariants I1 à I12 du [dossier de conception](README.md#les-invariants-métier)) :
+
+| Opération | Règles vérifiées |
+| --- | --- |
+| `Vente.creer({ vendeurId, objetId, prixDepart, incrementMinimal, prixReserve?, dateOuverture, dateCloture })` | Montants entiers > 0, ouverture < clôture (I1) |
+| `ouvrir(maintenant)` | À partir de la date d'ouverture (aussi fait automatiquement par le dépôt d'enchère et la clôture) |
+| `deposerEnchere({ encherisseurId, montant }, maintenant)` | Vente non terminée, enchérisseur ≠ vendeur, période [ouverture ; clôture effective[, montant ≥ prix de départ puis ≥ meilleure + incrément ; prolonge la clôture de 2 min si l'enchère arrive dans les 2 dernières minutes (I3 à I8) |
+| `annuler(demandeurId, maintenant)` | Demandeur = vendeur, aucune enchère, période non terminée (I9) |
+| `cloturer(maintenant)` | À partir de la clôture effective, une seule fois ; adjugée si la réserve est atteinte, sinon sans acquéreur (I10, I11) |
+
+Une vente `CLOTUREE` ou `ANNULEE` refuse toute opération (I12). Chaque opération vérifie toutes ses règles
+**avant** de modifier la vente : une opération refusée laisse la vente inchangée. Le temps (`maintenant`) est
+passé en paramètre, ce qui rend le modèle déterministe et testable. À la reconstitution, la cohérence de
+l'ensemble (enchères croissantes, résultat conforme à la meilleure enchère...) est revérifiée.

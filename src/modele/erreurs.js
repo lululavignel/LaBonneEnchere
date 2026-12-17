@@ -5,7 +5,7 @@ export class ErreurDomaine extends Error {
   }
 }
 
-// Données invalides à la création (conditions de vente, montant, période...)
+// Données invalides à la création ou à la reconstitution d'une vente (conditions de vente, période...)
 export class ErreurVenteInvalide extends ErreurDomaine {}
 
 export class ErreurMontantInvalide extends ErreurDomaine {}
@@ -15,3 +15,12 @@ export class ErreurEnchereRefusee extends ErreurDomaine {}
 
 // Opération interdite dans l'état courant de la vente (annuler une vente avec enchères, agir sur une vente terminée...)
 export class ErreurTransitionInterdite extends ErreurDomaine {}
+
+// Opération réservée à un rôle précis (ex. seul le vendeur peut annuler sa vente)
+export class ErreurActionNonAutorisee extends ErreurDomaine {}
+
+export class ErreurParticulierInvalide extends ErreurDomaine {}
+
+export class ErreurObjetInvalide extends ErreurDomaine {}
+
+export class ErreurEmailInvalide extends ErreurDomaine {}
