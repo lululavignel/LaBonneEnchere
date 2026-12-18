@@ -39,6 +39,18 @@ export class ServiceVente {
     return this.depotVente.creer(vente);
   }
 
+  // Ouverture d'une vente : la Vente vérifie qu'elle est au statut CREEE et que sa date d'ouverture est atteinte.
+  // L'ouverture étant déclenchée par le temps, aucun demandeur n'est requis.
+  async ouvrirVente(venteId) {
+    if (!Number.isInteger(venteId) || venteId <= 0) throw new ErreurValidation('Identifiant invalide');
+    const maintenant = this.horloge();
+    const vente = await this.depotVente.modifier(venteId, (venteChargee) => {
+      venteChargee.ouvrir(maintenant);
+    });
+    if (!vente) throw new ErreurIntrouvable(`Vente ${venteId} introuvable`);
+    return vente;
+  }
+
   // Dépôt d'une enchère sur une vente : les règles (I3 à I8) sont vérifiées par la Vente elle-même
   async deposerEnchere(venteId, donnees) {
     if (!Number.isInteger(venteId) || venteId <= 0) throw new ErreurValidation('Identifiant invalide');
@@ -60,6 +72,22 @@ export class ServiceVente {
     });
     if (!vente) throw new ErreurIntrouvable(`Vente ${venteId} introuvable`);
     if (vente.resultat.estAdjugee) await this.#transfererObjet(vente);
+    return vente;
+  }
+
+  // Annulation d'une vente par son vendeur : la Vente vérifie le demandeur et son état (I9).
+  // demandeurId est fourni dans la requête, faute d'authentification.
+  async annulerVente(venteId, donnees) {
+    if (!Number.isInteger(venteId) || venteId <= 0) throw new ErreurValidation('Identifiant invalide');
+    const { demandeurId } = donnees ?? {};
+    if (!Number.isInteger(demandeurId) || demandeurId <= 0) {
+      throw new ErreurValidation('demandeurId doit être un entier positif');
+    }
+    const maintenant = this.horloge();
+    const vente = await this.depotVente.modifier(venteId, (venteChargee) => {
+      venteChargee.annuler(demandeurId, maintenant);
+    });
+    if (!vente) throw new ErreurIntrouvable(`Vente ${venteId} introuvable`);
     return vente;
   }
 

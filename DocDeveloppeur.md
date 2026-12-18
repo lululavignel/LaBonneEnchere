@@ -10,7 +10,7 @@ les diagrammes sont aussi disponibles en version modifiable ([`Diagramme concept
 - **Backend** : Node.js (≥ 22) + Express 5, modules ES
 - **Base de données** : PostgreSQL 17 (Docker Compose)
 - **Tests** : `node:test` (tests unitaires du modèle, sans base)
-- **Tests manuels d'API** : collection Postman dans [`postman/`](postman/)
+- **Tests manuels d'API** : collection Postman dans [`postman/`](postman/) (dossier « Ventes » : scénario complet à lancer dans l'ordre avec le Collection Runner, après `npm run db:reset`)
 
 ## Démarrage
 
@@ -44,8 +44,10 @@ Connexion directe : `docker exec -it encheres-db psql -U encheres`.
 | GET     | `/api/ventes` | Liste de toutes les ventes, avec leurs enchères |
 | GET     | `/api/ventes/:id` | Une vente par son id (400 si id invalide, 404 si introuvable) |
 | POST    | `/api/ventes` | Crée une vente (201) ; corps : `vendeurId`, `objetId`, `prixDepart`, `incrementMinimal`, `prixReserve` (facultatif), `dateOuverture`, `dateCloture`, montants en centimes. 403 si le vendeur n'est pas propriétaire de l'objet, 404 si l'objet n'existe pas, 409 si l'objet est déjà en vente |
+| POST    | `/api/ventes/:id/ouverture` | Ouvre une vente créée (200), à partir de sa date d'ouverture. 409 avant cette date ou si la vente n'est plus au statut CREEE, 404 si elle n'existe pas |
 | POST    | `/api/ventes/:id/encheres` | Dépose une enchère (201, renvoie la vente mise à jour) ; corps : `encherisseurId`, `montant` en centimes. 400 si l'enchère est refusée (montant, vendeur, hors période), 404 si la vente n'existe pas, 409 si la vente est terminée |
 | POST    | `/api/ventes/:id/cloture` | Clôture la vente (200, renvoie la vente avec son résultat) ; si elle est adjugée, l'objet passe à l'acquéreur. 409 avant la clôture effective ou si la vente est déjà terminée, 404 si elle n'existe pas |
+| POST    | `/api/ventes/:id/annulation` | Annule la vente (200) ; corps : `demandeurId`. 403 si le demandeur n'est pas le vendeur, 409 si la vente a reçu une enchère, si sa période est terminée ou si elle est déjà terminée, 404 si elle n'existe pas |
 
 Les montants sont exprimés en **centimes** (ex. `1500` = 15,00 €).
 

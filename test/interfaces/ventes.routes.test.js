@@ -354,3 +354,110 @@ test('POST /api/ventes/:id/cloture renvoie 404 si la vente n\'existe pas, 400 si
   assert.equal((await cloturer(999)).status, 404);
   assert.equal((await cloturer('abc')).status, 400);
 });
+
+// ---------- POST /api/ventes/:id/annulation ----------
+
+const periodeAnnulation = { dateOuverture: '2026-03-01T10:00:00Z', dateCloture: '2026-03-08T10:00:00Z' };
+const depotVentesAnnulation = new DepotVenteEnMemoire([
+  new Vente({ id: 1, vendeurId: 1, objetId: 1, prixDepart: 1000, incrementMinimal: 100, ...periodeAnnulation, statut: 'OUVERTE' }),
+  new Vente({
+    id: 2, vendeurId: 1, objetId: 2, prixDepart: 1000, incrementMinimal: 100, ...periodeAnnulation, statut: 'OUVERTE',
+    encheres: [{ id: 1, encherisseurId: 2, montant: 1000, deposeeLe: '2026-03-02T10:00:00Z' }],
+  }),
+  new Vente({ id: 3, vendeurId: 1, objetId: 3, prixDepart: 1000, incrementMinimal: 100, ...periodeAnnulation, statut: 'OUVERTE' }),
+]);
+let maintenantAnnulation = new Date('2026-03-05T10:00:00Z');
+
+const applicationAnnulation = express();
+applicationAnnulation.use(express.json());
+applicationAnnulation.use('/api/ventes', routeurVentes(
+  new ServiceVente(depotVentesAnnulation, new DepotObjetEnMemoire([]), () => maintenantAnnulation),
+));
+applicationAnnulation.use(gestionnaireErreurs);
+const serveurAnnulation = applicationAnnulation.listen(0);
+const urlAnnulation = `http://localhost:${serveurAnnulation.address().port}`;
+after(() => serveurAnnulation.close());
+
+const annuler = (venteId, corps) => fetch(`${urlAnnulation}/api/ventes/${venteId}/annulation`, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps),
+});
+
+test('POST /api/ventes/:id/annulation renvoie 403 si le demandeur n\'est pas le vendeur', async () => {
+  assert.equal((await annuler(1, { demandeurId: 2 })).status, 403);
+});
+
+test('le vendeur annule sa vente sans enchère : statut ANNULEE', async () => {
+  const reponse = await annuler(1, { demandeurId: 1 });
+  const vente = await reponse.json();
+
+  assert.equal(reponse.status, 200);
+  assert.equal(vente.statut, 'ANNULEE');
+  assert.equal(vente.resultat, null);
+});
+
+test('une vente déjà annulée ne peut plus être annulée (409)', async () => {
+  assert.equal((await annuler(1, { demandeurId: 1 })).status, 409);
+});
+
+test('une vente qui a reçu une enchère ne peut pas être annulée (409)', async () => {
+  assert.equal((await annuler(2, { demandeurId: 1 })).status, 409);
+  assert.equal((await (await fetch(`${urlAnnulation}/api/ventes/2`)).json()).statut, 'OUVERTE');
+});
+
+test('une vente dont la période est terminée ne peut pas être annulée (409)', async () => {
+  maintenantAnnulation = new Date('2026-03-08T10:00:00Z');
+
+  assert.equal((await annuler(3, { demandeurId: 1 })).status, 409);
+});
+
+test('POST /api/ventes/:id/annulation renvoie 400 si les données sont invalides, 404 si la vente n\'existe pas', async () => {
+  assert.equal((await annuler(3, {})).status, 400);
+  assert.equal((await annuler(3, { demandeurId: 'un' })).status, 400);
+  assert.equal((await annuler('abc', { demandeurId: 1 })).status, 400);
+  assert.equal((await annuler(999, { demandeurId: 1 })).status, 404);
+});
+
+// ---------- POST /api/ventes/:id/ouverture ----------
+
+const periodeOuverture = { dateOuverture: '2026-03-01T10:00:00Z', dateCloture: '2026-03-08T10:00:00Z' };
+const depotVentesOuverture = new DepotVenteEnMemoire([
+  new Vente({ id: 1, vendeurId: 1, objetId: 1, prixDepart: 1000, incrementMinimal: 100, ...periodeOuverture, statut: 'CREEE' }),
+  new Vente({ id: 2, vendeurId: 1, objetId: 2, prixDepart: 1000, incrementMinimal: 100, ...periodeOuverture, statut: 'ANNULEE' }),
+]);
+let maintenantOuverture = new Date('2026-03-01T09:59:59Z');
+
+const applicationOuverture = express();
+applicationOuverture.use(express.json());
+applicationOuverture.use('/api/ventes', routeurVentes(
+  new ServiceVente(depotVentesOuverture, new DepotObjetEnMemoire([]), () => maintenantOuverture),
+));
+applicationOuverture.use(gestionnaireErreurs);
+const serveurOuverture = applicationOuverture.listen(0);
+const urlOuverture = `http://localhost:${serveurOuverture.address().port}`;
+after(() => serveurOuverture.close());
+
+const ouvrir = (venteId) => fetch(`${urlOuverture}/api/ventes/${venteId}/ouverture`, { method: 'POST' });
+
+test('POST /api/ventes/:id/ouverture renvoie 409 avant la date d\'ouverture', async () => {
+  assert.equal((await ouvrir(1)).status, 409);
+  assert.equal((await (await fetch(`${urlOuverture}/api/ventes/1`)).json()).statut, 'CREEE');
+});
+
+test('une vente créée s\'ouvre à partir de sa date d\'ouverture', async () => {
+  maintenantOuverture = new Date('2026-03-01T10:00:00Z');
+
+  const reponse = await ouvrir(1);
+
+  assert.equal(reponse.status, 200);
+  assert.equal((await reponse.json()).statut, 'OUVERTE');
+});
+
+test('une vente déjà ouverte ou terminée ne peut pas être ouverte (409)', async () => {
+  assert.equal((await ouvrir(1)).status, 409);
+  assert.equal((await ouvrir(2)).status, 409);
+});
+
+test('POST /api/ventes/:id/ouverture renvoie 404 si la vente n\'existe pas, 400 si l\'id est invalide', async () => {
+  assert.equal((await ouvrir(999)).status, 404);
+  assert.equal((await ouvrir('abc')).status, 400);
+});

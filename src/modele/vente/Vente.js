@@ -139,6 +139,17 @@ export class Vente {
 
   // ---------- Opérations du domaine ----------
 
+  // Ouverture : possible à partir de la date d'ouverture, depuis le statut CREEE uniquement.
+  // Elle est aussi faite automatiquement par deposerEnchere() et cloturer(), l'ouverture étant déclenchée par le temps.
+  ouvrir(maintenant) {
+    const instant = versDate(maintenant, 'maintenant', ErreurVenteInvalide);
+    this.#verifierTransitionVers(StatutVente.OUVERTE);
+    if (this.periode.estAvantOuverture(instant)) {
+      throw new ErreurTransitionInterdite(`La vente n'ouvre que le ${this.periode.dateOuverture.toISOString()}`);
+    }
+    this.#statut = StatutVente.OUVERTE;
+  }
+
   // Dépôt d'une enchère (I3 à I8). Retourne l'enchère acceptée.
   // Toutes les règles sont vérifiées avant toute modification : une enchère refusée ne change rien (I8).
   deposerEnchere({ encherisseurId, montant }, maintenant) {
@@ -175,6 +186,24 @@ export class Vente {
       this.#conditions = this.#conditions.repousserCloture(DEUX_MINUTES);
     }
     return enchere;
+  }
+
+  // Annulation (I9) : uniquement par le vendeur, tant qu'aucune enchère n'a été acceptée
+  // et que la période de vente n'est pas terminée (la vente doit alors être clôturée). Possible avant l'ouverture.
+  annuler(demandeurId, maintenant) {
+    const instant = versDate(maintenant, 'maintenant', ErreurVenteInvalide);
+    this.#verifierNonTerminee();
+    if (demandeurId !== this.#vendeurId) {
+      throw new ErreurActionNonAutorisee('Seul le vendeur peut annuler sa vente');
+    }
+    if (this.#encheres.length > 0) {
+      throw new ErreurTransitionInterdite('Impossible d\'annuler une vente qui a déjà reçu une enchère');
+    }
+    if (this.periode.estTermineeA(instant)) {
+      throw new ErreurTransitionInterdite('La période de vente est terminée : la vente doit être clôturée');
+    }
+    this.#verifierTransitionVers(StatutVente.ANNULEE);
+    this.#statut = StatutVente.ANNULEE;
   }
 
   // Clôture (I10, I11) : possible à partir de la date de clôture effective (prolongations comprises), une seule fois.

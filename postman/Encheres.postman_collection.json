@@ -29,8 +29,291 @@
             "header": [],
             "url": {
               "raw": "{{urlBase}}/api/health",
-              "host": ["{{urlBase}}"],
-              "path": ["api", "health"]
+              "host": [
+                "{{urlBase}}"
+              ],
+              "path": [
+                "api",
+                "health"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Ventes",
+      "description": "Requêtes de l'agrégat Vente. Montants en centimes.\n\nExécutées dans l'ordre (Collection Runner), elles déroulent un scénario complet sur une nouvelle vente : création (la requête enregistre son id dans la variable d'environnement venteId), lecture, ouverture, enchère, puis clôture et annulation, toutes deux refusées (409) dans ce scénario.\n\nLa création met en vente l'objet 2 (la guitare d'Alice) : pour rejouer le scénario, réinitialiser la base avec `npm run db:reset`, sinon la création répond 409 (objet déjà en vente).",
+      "item": [
+        {
+          "name": "Lister les ventes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Liste de ventes', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{urlBase}}/api/ventes",
+              "host": [
+                "{{urlBase}}"
+              ],
+              "path": [
+                "api",
+                "ventes"
+              ]
+            },
+            "description": "Toutes les ventes, avec leurs conditions, leurs enchères et leur résultat."
+          }
+        },
+        {
+          "name": "Créer une vente",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const maintenant = Date.now();",
+                  "pm.variables.set('dateOuverture', new Date(maintenant - 60 * 1000).toISOString());",
+                  "pm.variables.set('dateCloture', new Date(maintenant + 60 * 60 * 1000).toISOString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 201', () => pm.response.to.have.status(201));",
+                  "const vente = pm.response.json();",
+                  "pm.test('Vente au statut CREEE', () => pm.expect(vente.statut).to.eql('CREEE'));",
+                  "pm.environment.set('venteId', vente.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{urlBase}}/api/ventes",
+              "host": [
+                "{{urlBase}}"
+              ],
+              "path": [
+                "api",
+                "ventes"
+              ]
+            },
+            "description": "Alice (particulier 1) met en vente sa guitare (objet 2). Ouverture il y a une minute, clôture dans une heure (dates calculées avant l'envoi). Réponse 201 ; l'id de la vente est enregistré dans venteId.\n\nErreurs : 400 conditions invalides, 403 si le vendeur n'est pas propriétaire de l'objet, 404 objet introuvable, 409 objet déjà en vente.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vendeurId\": 1,\n  \"objetId\": 2,\n  \"prixDepart\": 5000,\n  \"incrementMinimal\": 500,\n  \"prixReserve\": 8000,\n  \"dateOuverture\": \"{{dateOuverture}}\",\n  \"dateCloture\": \"{{dateCloture}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Obtenir une vente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Bonne vente', () => pm.expect(pm.response.json().id).to.eql(Number(pm.environment.get('venteId'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{urlBase}}/api/ventes/{{venteId}}",
+              "host": [
+                "{{urlBase}}"
+              ],
+              "path": [
+                "api",
+                "ventes",
+                "{{venteId}}"
+              ]
+            },
+            "description": "La vente d'id venteId. Erreurs : 400 id invalide, 404 vente introuvable."
+          }
+        },
+        {
+          "name": "Ouvrir une vente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Vente OUVERTE', () => pm.expect(pm.response.json().statut).to.eql('OUVERTE'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{urlBase}}/api/ventes/{{venteId}}/ouverture",
+              "host": [
+                "{{urlBase}}"
+              ],
+              "path": [
+                "api",
+                "ventes",
+                "{{venteId}}",
+                "ouverture"
+              ]
+            },
+            "description": "Ouvre une vente au statut CREEE dont la date d'ouverture est atteinte. Sans corps.\n\nErreurs : 409 avant la date d'ouverture ou si la vente n'est plus CREEE, 404 vente introuvable."
+          }
+        },
+        {
+          "name": "Déposer une enchère",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Nouvelle meilleure enchère', () => pm.expect(pm.response.json().meilleureEnchere.montant).to.eql(5000));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{urlBase}}/api/ventes/{{venteId}}/encheres",
+              "host": [
+                "{{urlBase}}"
+              ],
+              "path": [
+                "api",
+                "ventes",
+                "{{venteId}}",
+                "encheres"
+              ]
+            },
+            "description": "Bruno (particulier 2) enchérit au prix de départ. Réponse 201 : la vente mise à jour.\n\nErreurs : 400 enchère refusée (montant inférieur au minimum, vendeur qui enchérit, hors période), 404 vente introuvable, 409 vente terminée.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"encherisseurId\": 2,\n  \"montant\": 5000\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Clôturer une vente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 409 : la clôture effective n\\'est pas atteinte', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{urlBase}}/api/ventes/{{venteId}}/cloture",
+              "host": [
+                "{{urlBase}}"
+              ],
+              "path": [
+                "api",
+                "ventes",
+                "{{venteId}}",
+                "cloture"
+              ]
+            },
+            "description": "Clôture la vente à partir de sa date de clôture effective et calcule son résultat ; si elle est adjugée, l'objet passe à l'acquéreur. Sans corps.\n\nDans le scénario, la clôture n'arrive que dans une heure : 409 attendu. Erreurs : 409 avant la clôture effective ou vente déjà terminée, 404 vente introuvable."
+          }
+        },
+        {
+          "name": "Annuler une vente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 409 : la vente a déjà reçu une enchère', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{urlBase}}/api/ventes/{{venteId}}/annulation",
+              "host": [
+                "{{urlBase}}"
+              ],
+              "path": [
+                "api",
+                "ventes",
+                "{{venteId}}",
+                "annulation"
+              ]
+            },
+            "description": "Annulation par le vendeur (demandeurId), seulement sans enchère et avant la fin de la période.\n\nDans le scénario, la vente a reçu une enchère : 409 attendu. Erreurs : 400 demandeurId invalide, 403 si le demandeur n'est pas le vendeur, 409 vente avec enchère, période terminée ou vente terminée, 404 vente introuvable.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"demandeurId\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           }
         }

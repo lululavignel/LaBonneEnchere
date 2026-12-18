@@ -64,6 +64,12 @@ export function routeurVentes(serviceVente) {
     reponse.status(201).location(`${requete.baseUrl}/${vente.id}`).json(versJson(vente));
   });
 
+  // Ouvrir une vente (à partir de sa date d'ouverture). Renvoie la vente au statut OUVERTE.
+  routeur.post('/:id/ouverture', async (requete, reponse) => {
+    const id = Number(requete.params.id);
+    reponse.json(versJson(await serviceVente.ouvrirVente(id)));
+  });
+
   // Déposer une enchère sur une vente. Corps : { encherisseurId, montant } (montant en centimes).
   // Renvoie la vente mise à jour (nouvelle meilleure enchère, clôture éventuellement repoussée).
   routeur.post('/:id/encheres', async (requete, reponse) => {
@@ -76,6 +82,12 @@ export function routeurVentes(serviceVente) {
   routeur.post('/:id/cloture', async (requete, reponse) => {
     const id = Number(requete.params.id);
     reponse.json(versJson(await serviceVente.cloturerVente(id)));
+  });
+
+  // Annuler une vente. Corps : { demandeurId } (seul le vendeur peut annuler, et seulement sans enchère).
+  routeur.post('/:id/annulation', async (requete, reponse) => {
+    const id = Number(requete.params.id);
+    reponse.json(versJson(await serviceVente.annulerVente(id, requete.body)));
   });
 
 
