@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { versJson as versJsonVente, versJsonEnchere } from './vente.routes.js';
+import { versJsonObjet } from './objet.routes.js';
 
 function versJsonParticulier(particulier) {
   return {
@@ -8,16 +9,6 @@ function versJsonParticulier(particulier) {
     prenom: particulier.prenom,
     email: particulier.email.valeur,
     creeLe: particulier.creeLe,
-  };
-}
-
-function versJsonObjet(objet) {
-  return {
-    id: objet.id,
-    proprietaireId: objet.proprietaireId,
-    titre: objet.titre,
-    description: objet.description,
-    creeLe: objet.creeLe,
   };
 }
 
@@ -56,7 +47,7 @@ export function routeurParticuliers(serviceParticulier) {
     reponse.json(ventes.map(versJsonVente));
   });
 
-  // Enchères acceptées déposées par le particulier, avec l'identifiant de la vente.
+  // Enchères valides déposées par le particulier, avec l'identifiant de la vente.
   routeur.get('/:id/encheres', async (requete, reponse) => {
     const encheres = await serviceParticulier.listerEncheres(Number(requete.params.id));
     reponse.json(encheres.map(({ venteId, enchere }) => ({ venteId, ...versJsonEnchere(enchere) })));

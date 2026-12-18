@@ -42,8 +42,91 @@
       ]
     },
     {
+      "name": "Objets",
+      "description": "Un particulier enregistre un objet qu'il possède, avant de le mettre en vente. La création enregistre l'id de l'objet dans la variable d'environnement objetId, utilisée ensuite par « Créer une vente ».",
+      "item": [
+        {
+          "name": "Créer un objet",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 201', () => pm.response.to.have.status(201));",
+                  "const objet = pm.response.json();",
+                  "pm.test('Objet appartenant à Alice', () => pm.expect(objet.proprietaireId).to.eql(1));",
+                  "pm.environment.set('objetId', objet.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"proprietaireId\": 1,\n  \"titre\": \"Guitare électrique\",\n  \"description\": \"Avec ampli\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{urlBase}}/api/objets",
+              "host": [
+                "{{urlBase}}"
+              ],
+              "path": [
+                "api",
+                "objets"
+              ]
+            },
+            "description": "Alice (particulier 1) enregistre un objet. Réponse 201 ; l'id est enregistré dans objetId. La description est facultative.\n\nErreurs : 400 données invalides (proprietaireId, titre obligatoire de 150 caractères au plus), 404 propriétaire introuvable."
+          }
+        },
+        {
+          "name": "Obtenir un objet",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Bon objet', () => pm.expect(pm.response.json().id).to.eql(Number(pm.environment.get('objetId'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{urlBase}}/api/objets/{{objetId}}",
+              "host": [
+                "{{urlBase}}"
+              ],
+              "path": [
+                "api",
+                "objets",
+                "{{objetId}}"
+              ]
+            },
+            "description": "L'objet d'id objetId. Erreurs : 400 id invalide, 404 objet introuvable."
+          }
+        }
+      ]
+    },
+    {
       "name": "Ventes",
-      "description": "Requêtes de l'agrégat Vente. Montants en centimes.\n\nExécutées dans l'ordre (Collection Runner), elles déroulent un scénario complet sur une nouvelle vente : création (la requête enregistre son id dans la variable d'environnement venteId), lecture, ouverture, enchère, puis clôture et annulation, toutes deux refusées (409) dans ce scénario.\n\nLa création met en vente l'objet 2 (la guitare d'Alice) : pour rejouer le scénario, réinitialiser la base avec `npm run db:reset`, sinon la création répond 409 (objet déjà en vente).",
+      "description": "Requêtes de l'agrégat Vente. Montants en centimes.\n\nExécutées dans l'ordre (Collection Runner), après le dossier « Objets », elles déroulent un scénario complet sur une nouvelle vente de l'objet créé : création (la requête enregistre son id dans la variable d'environnement venteId), lecture, ouverture, enchère, puis clôture et annulation, toutes deux refusées (409) dans ce scénario. Le scénario peut être rejoué : chaque exécution crée un nouvel objet.",
       "item": [
         {
           "name": "Lister les ventes",
@@ -120,10 +203,10 @@
                 "ventes"
               ]
             },
-            "description": "Alice (particulier 1) met en vente sa guitare (objet 2). Ouverture il y a une minute, clôture dans une heure (dates calculées avant l'envoi). Réponse 201 ; l'id de la vente est enregistré dans venteId.\n\nErreurs : 400 conditions invalides, 403 si le vendeur n'est pas propriétaire de l'objet, 404 objet introuvable, 409 objet déjà en vente.",
+            "description": "Alice (particulier 1) met en vente l'objet créé dans le dossier « Objets » (objetId). Ouverture il y a une minute, clôture dans une heure (dates calculées avant l'envoi). Réponse 201 ; l'id de la vente est enregistré dans venteId.\n\nErreurs : 400 conditions invalides, 403 si le vendeur n'est pas propriétaire de l'objet, 404 objet introuvable, 409 objet déjà en vente.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"vendeurId\": 1,\n  \"objetId\": 2,\n  \"prixDepart\": 5000,\n  \"incrementMinimal\": 500,\n  \"prixReserve\": 8000,\n  \"dateOuverture\": \"{{dateOuverture}}\",\n  \"dateCloture\": \"{{dateCloture}}\"\n}",
+              "raw": "{\n  \"vendeurId\": 1,\n  \"objetId\": {{objetId}},\n  \"prixDepart\": 5000,\n  \"incrementMinimal\": 500,\n  \"prixReserve\": 8000,\n  \"dateOuverture\": \"{{dateOuverture}}\",\n  \"dateCloture\": \"{{dateCloture}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

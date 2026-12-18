@@ -27,6 +27,15 @@ export class DepotObjetPg {
     return lignes.map(versObjet);
   }
 
+  // Insère un nouvel objet et le renvoie avec son id et sa date de création
+  async creer(objet) {
+    const { rows: lignes } = await connexions.query(
+      `INSERT INTO objets (proprietaire_id, titre, description) VALUES ($1, $2, $3) RETURNING ${COLONNES}`,
+      [objet.proprietaireId, objet.titre, objet.description],
+    );
+    return versObjet(lignes[0]);
+  }
+
   // Enregistre les champs modifiables d'un objet existant (propriétaire, titre, description)
   async enregistrer(objet) {
     await connexions.query(

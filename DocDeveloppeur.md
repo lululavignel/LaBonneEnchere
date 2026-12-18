@@ -2,15 +2,67 @@
 
 Plateforme de vente aux enchères entre particuliers : examen de Domain-Driven Design (Ynov Campus Montpellier).
 Le dossier de conceptualisation (glossaire, modèle, invariants, cycle de vie, justifications) est dans le [README](README.md) ;
-les diagrammes sont aussi disponibles en version modifiable ([`Diagramme concepts.pptx`](Diagramme%20concepts.pptx),
-[`Cycle de vie vente.pptx`](Cycle%20de%20vie%20vente.pptx)).
+
+
+## Pour explorer le projet
+
+### Structure du projet :
+- les routes API sont les fonctions appelables par l'application (interfaces/routes/)
+- les routes API appellent le service associé (application/)
+- le service applique les règles métier et utilise les fonction du modèle de l'objet traité (modele/) qui vérifie les invariants de l'objet qu'on manipule → respecte le principe de modèle enrichi
+- le service appelle le dépôt pour obtenir des données ou les persister en base (infrastructure/depots/) puis revoie les résultats à afficher si nécessaire.
+
+### Ce qui a été fait :
+- Création des modèles et de leur fonctions traitant les invariants (modele/) :
+    - Vente
+        - ConditionDeVente
+        - PeriodeDeVente
+        - ResultatVente
+        - ServiceMiseEnVente
+        - StatutVente
+        - Enchere
+    - Objet
+    - Particulier
+
+- Création des routes API (interfaces/routes/) :
+	Ventes :
+		- lister les ventes
+		- obtenir une vente en particulier
+		- créer une vente
+		- ouvrir une vente
+        - déposer une enchère
+		- annuler une vente
+		- cloturer une vente
+		→ Testables dans une collection Postman (postman/)
+	Particuliers :
+		- lister les particuliers
+		- obtenir un particulier
+		- créer un particulier
+		- changer l'email d'un particulier
+		- lister les objets, les ventes, les enchères et les acquisitions d'un particulier
+	Objets :
+		- créer un objet
+		- obtenir un objet
+
+- Création des services, traitants les règles métier avant de valider une requête (application/) :
+    - ServiceVente
+    - ServiceParticulier
+    - ServiceObjet
+
+- Création des dépôts pour obtenir des données et persister dans la base de données (infrastructure/depots/) :
+    - DepotVentePg
+    - DepotParticulierPg
+    - DepotObjetPg
+
+
+*La suite de ce document a été auto-généré par IA, dans le but d'avoir une documentation complète.*
 
 ## Stack
 
 - **Backend** : Node.js (≥ 22) + Express 5, modules ES
 - **Base de données** : PostgreSQL 17 (Docker Compose)
 - **Tests** : `node:test` (tests unitaires du modèle, sans base)
-- **Tests manuels d'API** : collection Postman dans [`postman/`](postman/) (dossier « Ventes » : scénario complet à lancer dans l'ordre avec le Collection Runner, après `npm run db:reset`)
+- **Tests manuels d'API** : collection Postman dans [`postman/`](postman/) (dossiers « Objets » puis « Ventes » : scénario complet à lancer dans l'ordre avec le Collection Runner)
 
 ## Démarrage
 
@@ -38,9 +90,36 @@ Connexion directe : `docker exec -it encheres-db psql -U encheres`.
 
 ## Endpoints
 
-| Méthode | Route         | Description                 |
-| ------- | ------------- | --------------------------- |
+### Santé
+
+| Méthode | Route | Description |
+| ------- | ----- | ----------- |
 | GET     | `/api/health` | État de l'API et de la base |
+
+### Particuliers
+
+| Méthode | Route | Description |
+| ------- | ----- | ----------- |
+| GET     | `/api/particuliers` | Liste de tous les particuliers |
+| GET     | `/api/particuliers/:id` | Un particulier par son id |
+| POST    | `/api/particuliers` | Crée un particulier (201) ; corps : `nom`, `prenom`, `email`. 400 si les données sont invalides, 409 si l'email est déjà utilisé |
+| PATCH   | `/api/particuliers/:id` | Change l'email du particulier ; corps : `email`. 400 si l'email est invalide, 409 s'il est déjà utilisé |
+| GET     | `/api/particuliers/:id/objets` | Objets dont le particulier est actuellement propriétaire |
+| GET     | `/api/particuliers/:id/ventes` | Ventes créées par le particulier (rôle de vendeur) |
+| GET     | `/api/particuliers/:id/encheres` | Enchères déposées par le particulier, chacune avec l'id de sa vente (rôle d'enchérisseur) |
+| GET     | `/api/particuliers/:id/acquisitions` | Ventes clôturées et adjugées au particulier (rôle d'acquéreur) |
+
+### Objets
+
+| Méthode | Route | Description |
+| ------- | ----- | ----------- |
+| POST    | `/api/objets` | Crée un objet (201) ; corps : `proprietaireId`, `titre`, `description` (facultative). 400 si les données sont invalides, 404 si le propriétaire n'existe pas |
+| GET     | `/api/objets/:id` | Un objet par son id |
+
+### Ventes
+
+| Méthode | Route | Description |
+| ------- | ----- | ----------- |
 | GET     | `/api/ventes` | Liste de toutes les ventes, avec leurs enchères |
 | GET     | `/api/ventes/:id` | Une vente par son id (400 si id invalide, 404 si introuvable) |
 | POST    | `/api/ventes` | Crée une vente (201) ; corps : `vendeurId`, `objetId`, `prixDepart`, `incrementMinimal`, `prixReserve` (facultatif), `dateOuverture`, `dateCloture`, montants en centimes. 403 si le vendeur n'est pas propriétaire de l'objet, 404 si l'objet n'existe pas, 409 si l'objet est déjà en vente |
@@ -58,7 +137,7 @@ Une opération réservée à un autre rôle (`ErreurActionNonAutorisee`, ex. ann
 Les autres règles métier violées (`ErreurDomaine` : données invalides, enchère refusée...) renvoient `400`.
 Les violations de contraintes en base renvoient `409` (doublon) ou `400` (référence inexistante).
 
-## Architecture (couches DDD)
+## Architecture
 
 ```
 src/
@@ -84,35 +163,3 @@ Le schéma ([`db/init/01_schema.sql`](db/init/01_schema.sql)) reprend le modèle
 `particuliers`, `objets`, `ventes` (racine de l'agrégat, avec ses conditions de vente et son résultat)
 et `encheres` (enchères acceptées d'une vente). Les rôles vendeur, enchérisseur et acquéreur sont des
 colonnes (`vendeur_id`, `encherisseur_id`, `acquereur_id`) qui pointent vers `particuliers`.
-
-### Modèle du domaine
-
-Comme dans LeBonMedoc, les entités encapsulent leur état (champs privés `#`, accès en lecture seule par accesseurs)
-et valident leurs invariants dès la construction : un objet invalide ne peut pas exister.
-Les nouvelles entités sont créées via une fabrique `creer()` (id nul jusqu'à la persistance), le constructeur
-servant à la reconstitution depuis la base. Les objets valeur ([`Montant`](src/modele/commun/Montant.js),
-[`Email`](src/modele/commun/Email.js), [`PeriodeDeVente`](src/modele/vente/PeriodeDeVente.js),
-[`ConditionsDeVente`](src/modele/vente/ConditionsDeVente.js), [`ResultatVente`](src/modele/vente/ResultatVente.js))
-sont immuables, se valident eux-mêmes et se comparent par valeur (`egale()`).
-
-La `Vente` porte ses `ConditionsDeVente` (prix de départ, incrément minimal, prix de réserve facultatif),
-qui portent elles-mêmes la `PeriodeDeVente` (date d'ouverture, date de clôture prévue, date de clôture effective).
-`PeriodeDeVente.repousserCloture(duree)` renvoie une **nouvelle** période dont la clôture effective est repoussée ;
-`ConditionsDeVente.repousserCloture(duree)` renvoie de nouvelles conditions avec cette période, et la Vente
-remplace ses conditions par celles-ci (prolongation de 2 minutes, I7). Tout le reste des conditions est figé (I2).
-
-[`Vente`](src/modele/vente/Vente.js) est la racine de l'agrégat et le seul point d'entrée des règles métier
-(invariants I1 à I12 du [dossier de conception](README.md#les-invariants-métier)) :
-
-| Opération | Règles vérifiées |
-| --- | --- |
-| `Vente.creer({ vendeurId, objetId, prixDepart, incrementMinimal, prixReserve?, dateOuverture, dateCloture })` | Montants entiers > 0, ouverture < clôture (I1) |
-| `ouvrir(maintenant)` | À partir de la date d'ouverture (aussi fait automatiquement par le dépôt d'enchère et la clôture) |
-| `deposerEnchere({ encherisseurId, montant }, maintenant)` | Vente non terminée, enchérisseur ≠ vendeur, période [ouverture ; clôture effective[, montant ≥ prix de départ puis ≥ meilleure + incrément ; prolonge la clôture de 2 min si l'enchère arrive dans les 2 dernières minutes (I3 à I8) |
-| `annuler(demandeurId, maintenant)` | Demandeur = vendeur, aucune enchère, période non terminée (I9) |
-| `cloturer(maintenant)` | À partir de la clôture effective, une seule fois ; adjugée si la réserve est atteinte, sinon sans acquéreur (I10, I11) |
-
-Une vente `CLOTUREE` ou `ANNULEE` refuse toute opération (I12). Chaque opération vérifie toutes ses règles
-**avant** de modifier la vente : une opération refusée laisse la vente inchangée. Le temps (`maintenant`) est
-passé en paramètre, ce qui rend le modèle déterministe et testable. À la reconstitution, la cohérence de
-l'ensemble (enchères croissantes, résultat conforme à la meilleure enchère...) est revérifiée.
