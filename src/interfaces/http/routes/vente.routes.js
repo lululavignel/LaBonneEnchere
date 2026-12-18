@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { ErreurValidation } from '../../../application/erreurs.js';
 
 // Conversion modèle vers JSON
-function versJsonEnchere(enchere) {
+export function versJsonEnchere(enchere) {
   return {
     id: enchere.id,
     encherisseurId: enchere.encherisseurId,

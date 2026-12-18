@@ -19,8 +19,8 @@ export class Objet {
   constructor({ id = null, proprietaireId, titre, description = null, creeLe = null }) {
     this.#definirId(id);
     this.#definirProprietaireId(proprietaireId);
-    this.#definirTitre(titre);
-    this.#definirDescription(description);
+    this.#definirLeTitre(titre);
+    this.#definirLaDescription(description);
     this.#creeLe = versDateFacultative(creeLe, 'creeLe', ErreurObjetInvalide);
   }
 
@@ -39,7 +39,7 @@ export class Objet {
     this.#proprietaireId = proprietaireId;
   }
 
-  #definirTitre(titre) {
+  #definirLeTitre(titre) {
     if (typeof titre !== 'string' || titre.trim() === '') {
       throw new ErreurObjetInvalide('Le titre de l\'objet est obligatoire');
     }
@@ -50,7 +50,7 @@ export class Objet {
   }
 
   // La description est facultative
-  #definirDescription(description) {
+  #definirLaDescription(description) {
     if (description !== null && typeof description !== 'string') {
       throw new ErreurObjetInvalide('La description doit être une chaîne de caractères');
     }

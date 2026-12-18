@@ -19,6 +19,14 @@ export class DepotObjetPg {
     return lignes[0] ? versObjet(lignes[0]) : null;
   }
 
+  async getByProprietaireId(proprietaireId) {
+    const { rows: lignes } = await connexions.query(
+      `SELECT ${COLONNES} FROM objets WHERE proprietaire_id = $1 ORDER BY id`,
+      [proprietaireId],
+    );
+    return lignes.map(versObjet);
+  }
+
   // Enregistre les champs modifiables d'un objet existant (propriétaire, titre, description)
   async enregistrer(objet) {
     await connexions.query(

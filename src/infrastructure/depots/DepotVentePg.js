@@ -47,6 +47,31 @@ export class DepotVentePg {
     return lignes.length === 0 ? null : versVente(lignes[0]);
   }
 
+  async getByVendeurId(vendeurId) {
+    const { rows: lignes } = await connexions.query(`${SELECT_VENTE} WHERE v.vendeur_id = $1 ORDER BY v.id`, [vendeurId]);
+    return lignes.map(versVente);
+  }
+
+  async getByEncherisseurId(encherisseurId) {
+    const { rows: lignes } = await connexions.query(
+      `${SELECT_VENTE}
+       WHERE EXISTS (
+         SELECT 1 FROM encheres e WHERE e.vente_id = v.id AND e.encherisseur_id = $1
+       )
+       ORDER BY v.id`,
+      [encherisseurId],
+    );
+    return lignes.map(versVente);
+  }
+
+  async getByAcquereurId(acquereurId) {
+    const { rows: lignes } = await connexions.query(
+      `${SELECT_VENTE} WHERE v.acquereur_id = $1 AND v.statut = 'CLOTUREE' ORDER BY v.id`,
+      [acquereurId],
+    );
+    return lignes.map(versVente);
+  }
+
   // Vrai si l'objet est déjà dans une vente non terminée (créée ou ouverte)
   async existeVenteEnCoursPourObjet(objetId) {
     const { rows: lignes } = await connexions.query(
