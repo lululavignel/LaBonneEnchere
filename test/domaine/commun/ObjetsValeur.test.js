@@ -8,6 +8,8 @@ import { ConditionsDeVente } from '../../../src/modele/vente/ConditionsDeVente.j
 import { ResultatVente } from '../../../src/modele/vente/ResultatVente.js';
 import { ErreurEmailInvalide, ErreurMontantInvalide, ErreurVenteInvalide } from '../../../src/modele/erreurs.js';
 
+const periode = { dateOuverture: '2026-03-01T10:00:00Z', dateCloture: '2026-03-01T12:00:00Z' };
+
 test('un montant est un entier de centimes strictement positif', () => {
   assert.equal(new Montant(1500).valeur, 1500);
   assert.throws(() => new Montant(0), ErreurMontantInvalide);
@@ -52,8 +54,48 @@ test('les dates exposées par une période sont des copies', () => {
   assert.deepEqual(periode.dateCloture, new Date('2026-03-01T12:00:00Z'));
 });
 
+test('la clôture effective d\'une période part de la clôture prévue', () => {
+  const periode = new PeriodeDeVente({ dateOuverture: '2026-03-01T10:00:00Z', dateCloture: '2026-03-01T12:00:00Z' });
+
+  assert.deepEqual(periode.dateClotureEffective, new Date('2026-03-01T12:00:00Z'));
+});
+
+test('repousser la clôture renvoie une nouvelle période, sans modifier l\'ancienne', () => {
+  const periode = new PeriodeDeVente({ dateOuverture: '2026-03-01T10:00:00Z', dateCloture: '2026-03-01T12:00:00Z' });
+
+  const prolongee = periode.repousserCloture(2 * 60 * 1000).repousserCloture(2 * 60 * 1000);
+
+  assert.deepEqual(prolongee.dateClotureEffective, new Date('2026-03-01T12:04:00Z'));
+  assert.deepEqual(prolongee.dateCloture, new Date('2026-03-01T12:00:00Z'));
+  assert.deepEqual(periode.dateClotureEffective, new Date('2026-03-01T12:00:00Z'));
+  assert.ok(!prolongee.egale(periode));
+});
+
+test('impossible de repousser la clôture d\'une durée nulle ou négative', () => {
+  const periode = new PeriodeDeVente({ dateOuverture: '2026-03-01T10:00:00Z', dateCloture: '2026-03-01T12:00:00Z' });
+
+  assert.throws(() => periode.repousserCloture(0), ErreurVenteInvalide);
+  assert.throws(() => periode.repousserCloture(-1000), ErreurVenteInvalide);
+});
+
+test('impossible de construire une période dont la clôture effective précède la clôture prévue', () => {
+  assert.throws(() => new PeriodeDeVente({
+    dateOuverture: '2026-03-01T10:00:00Z', dateCloture: '2026-03-01T12:00:00Z', dateClotureEffective: '2026-03-01T11:00:00Z',
+  }), ErreurVenteInvalide);
+});
+
+test('une période indique si un instant est avant l\'ouverture, après la clôture effective ou proche de celle-ci', () => {
+  const periode = new PeriodeDeVente({ dateOuverture: '2026-03-01T10:00:00Z', dateCloture: '2026-03-01T12:00:00Z' });
+
+  assert.ok(periode.estAvantOuverture(new Date('2026-03-01T09:59:59Z')));
+  assert.ok(!periode.estAvantOuverture(new Date('2026-03-01T10:00:00Z')));
+  assert.ok(periode.estTermineeA(new Date('2026-03-01T12:00:00Z')));
+  assert.ok(!periode.estTermineeA(new Date('2026-03-01T11:59:59Z')));
+  assert.ok(periode.clotureDansMoinsDe(2 * 60 * 1000, new Date('2026-03-01T11:58:00Z')));
+  assert.ok(!periode.clotureDansMoinsDe(2 * 60 * 1000, new Date('2026-03-01T11:57:59Z')));
+});
+
 test('un montant est supérieur au prix de réserve s\'il l\'égale ou le dépasse, ou s\'il n\'y a pas de réserve', () => {
-  const periode = { dateOuverture: '2026-03-01T10:00:00Z', dateCloture: '2026-03-01T12:00:00Z' };
   const avecReserve = new ConditionsDeVente({ prixDepart: 1000, incrementMinimal: 100, prixReserve: 2000, ...periode });
   const sansReserve = new ConditionsDeVente({ prixDepart: 1000, incrementMinimal: 100, ...periode });
 
@@ -61,6 +103,24 @@ test('un montant est supérieur au prix de réserve s\'il l\'égale ou le dépas
   assert.ok(avecReserve.estSuperieurAuPrixDeReserve(2000));
   assert.ok(!avecReserve.estSuperieurAuPrixDeReserve(1999));
   assert.ok(sansReserve.estSuperieurAuPrixDeReserve(1000));
+});
+
+test('les conditions de vente portent la période de vente', () => {
+  const conditions = new ConditionsDeVente({ prixDepart: 1000, incrementMinimal: 100, ...periode });
+
+  assert.ok(conditions.periode instanceof PeriodeDeVente);
+  assert.deepEqual(conditions.periode.dateCloture, new Date('2026-03-01T12:00:00Z'));
+});
+
+test('repousser la clôture renvoie de nouvelles conditions, identiques sauf la clôture effective', () => {
+  const conditions = new ConditionsDeVente({ prixDepart: 1000, incrementMinimal: 100, prixReserve: 2000, ...periode });
+
+  const prolongees = conditions.repousserCloture(2 * 60 * 1000);
+
+  assert.deepEqual(prolongees.periode.dateClotureEffective, new Date('2026-03-01T12:02:00Z'));
+  assert.deepEqual(conditions.periode.dateClotureEffective, new Date('2026-03-01T12:00:00Z'));
+  assert.ok(prolongees.prixDepart.egale(conditions.prixDepart));
+  assert.ok(prolongees.prixReserve.egale(conditions.prixReserve));
 });
 
 test('un résultat est soit adjugé (acquéreur + montant), soit sans acquéreur', () => {

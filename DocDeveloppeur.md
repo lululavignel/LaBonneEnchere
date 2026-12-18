@@ -41,6 +41,11 @@ Connexion directe : `docker exec -it encheres-db psql -U encheres`.
 | Méthode | Route         | Description                 |
 | ------- | ------------- | --------------------------- |
 | GET     | `/api/health` | État de l'API et de la base |
+| GET     | `/api/ventes` | Liste de toutes les ventes, avec leurs enchères |
+| GET     | `/api/ventes/:id` | Une vente par son id (400 si id invalide, 404 si introuvable) |
+| POST    | `/api/ventes` | Crée une vente (201) ; corps : `vendeurId`, `objetId`, `prixDepart`, `incrementMinimal`, `prixReserve` (facultatif), `dateOuverture`, `dateCloture`, montants en centimes. 403 si le vendeur n'est pas propriétaire de l'objet, 404 si l'objet n'existe pas, 409 si l'objet est déjà en vente |
+| POST    | `/api/ventes/:id/encheres` | Dépose une enchère (201, renvoie la vente mise à jour) ; corps : `encherisseurId`, `montant` en centimes. 400 si l'enchère est refusée (montant, vendeur, hors période), 404 si la vente n'existe pas, 409 si la vente est terminée |
+| POST    | `/api/ventes/:id/cloture` | Clôture la vente (200, renvoie la vente avec son résultat) ; si elle est adjugée, l'objet passe à l'acquéreur. 409 avant la clôture effective ou si la vente est déjà terminée, 404 si elle n'existe pas |
 
 Les montants sont exprimés en **centimes** (ex. `1500` = 15,00 €).
 
@@ -87,6 +92,12 @@ servant à la reconstitution depuis la base. Les objets valeur ([`Montant`](src/
 [`Email`](src/modele/commun/Email.js), [`PeriodeDeVente`](src/modele/vente/PeriodeDeVente.js),
 [`ConditionsDeVente`](src/modele/vente/ConditionsDeVente.js), [`ResultatVente`](src/modele/vente/ResultatVente.js))
 sont immuables, se valident eux-mêmes et se comparent par valeur (`egale()`).
+
+La `Vente` porte ses `ConditionsDeVente` (prix de départ, incrément minimal, prix de réserve facultatif),
+qui portent elles-mêmes la `PeriodeDeVente` (date d'ouverture, date de clôture prévue, date de clôture effective).
+`PeriodeDeVente.repousserCloture(duree)` renvoie une **nouvelle** période dont la clôture effective est repoussée ;
+`ConditionsDeVente.repousserCloture(duree)` renvoie de nouvelles conditions avec cette période, et la Vente
+remplace ses conditions par celles-ci (prolongation de 2 minutes, I7). Tout le reste des conditions est figé (I2).
 
 [`Vente`](src/modele/vente/Vente.js) est la racine de l'agrégat et le seul point d'entrée des règles métier
 (invariants I1 à I12 du [dossier de conception](README.md#les-invariants-métier)) :

@@ -1,5 +1,7 @@
 import { ErreurApplication } from '../../../application/erreurs.js';
-import { ErreurActionNonAutorisee, ErreurDomaine, ErreurTransitionInterdite } from '../../../modele/erreurs.js';
+import {
+  ErreurActionNonAutorisee, ErreurDomaine, ErreurObjetDejaEnVente, ErreurTransitionInterdite,
+} from '../../../modele/erreurs.js';
 
 export function gestionnaireRouteIntrouvable(requete, reponse) {
   reponse.status(404).json({ erreur: `Route ${requete.method} ${requete.originalUrl} introuvable` });
@@ -14,8 +16,8 @@ export function gestionnaireErreurs(erreur, _requete, reponse, _suivant) {
   if (erreur instanceof ErreurActionNonAutorisee) {
     return reponse.status(403).json({ erreur: erreur.message });
   }
-  // Opération interdite dans l'état courant de la vente
-  if (erreur instanceof ErreurTransitionInterdite) {
+  // Opération interdite dans l'état courant de la vente, ou objet déjà en vente
+  if (erreur instanceof ErreurTransitionInterdite || erreur instanceof ErreurObjetDejaEnVente) {
     return reponse.status(409).json({ erreur: erreur.message });
   }
   // Toute autre règle métier violée (données invalides, enchère refusée...)

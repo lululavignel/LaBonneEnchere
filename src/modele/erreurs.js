@@ -24,3 +24,6 @@ export class ErreurParticulierInvalide extends ErreurDomaine {}
 export class ErreurObjetInvalide extends ErreurDomaine {}
 
 export class ErreurEmailInvalide extends ErreurDomaine {}
+
+// L'objet est déjà dans une vente non terminée : il ne peut pas être remis en vente
+export class ErreurObjetDejaEnVente extends ErreurDomaine {}

@@ -150,7 +150,7 @@ describe('dépôt d\'une enchère (I3 à I8)', () => {
     vente.deposerEnchere({ encherisseurId: BRUNO, montant: 1100 }, new Date('2026-03-01T12:01:00Z')); // → 12:04
 
     assert.deepEqual(vente.dateClotureEffective, new Date('2026-03-01T12:04:00Z'));
-    assert.deepEqual(vente.conditions.dateCloture, cloture);
+    assert.deepEqual(vente.periode.dateCloture, cloture); // la clôture prévue ne change pas
   });
 
   test('une enchère plus de deux minutes avant la clôture ne la repousse pas', () => {

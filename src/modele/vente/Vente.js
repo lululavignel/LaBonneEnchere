@@ -25,7 +25,6 @@ export class Vente {
   #vendeurId;
   #objetId;
   #conditions;
-  #dateClotureEffective;
   #statut;
   #encheres;
   #resultat;
@@ -47,8 +46,9 @@ export class Vente {
     this.#definirId(id);
     this.#vendeurId = Vente.#validerIdentifiant('vendeurId', vendeurId);
     this.#objetId = Vente.#validerIdentifiant('objetId', objetId);
-    this.#conditions = new ConditionsDeVente({ prixDepart, incrementMinimal, prixReserve, dateOuverture, dateCloture });
-    this.#definirDateClotureEffective(dateClotureEffective);
+    this.#conditions = new ConditionsDeVente({
+      prixDepart, incrementMinimal, prixReserve, dateOuverture, dateCloture, dateClotureEffective,
+    });
     this.#definirStatut(statut);
     this.#definirEncheres(encheres);
     this.#definirResultat(acquereurId, montantAdjuge);
@@ -63,18 +63,6 @@ export class Vente {
       throw new ErreurVenteInvalide('id doit être un entier positif');
     }
     this.#id = id;
-  }
-
-  // Par défaut, la clôture effective est la clôture prévue ; elle ne peut qu'être repoussée (I7)
-  #definirDateClotureEffective(dateClotureEffective) {
-    const prevue = this.#conditions.dateCloture;
-    const effective = dateClotureEffective === null
-      ? prevue
-      : versDate(dateClotureEffective, 'dateClotureEffective', ErreurVenteInvalide);
-    if (effective.getTime() < prevue.getTime()) {
-      throw new ErreurVenteInvalide('La date de clôture effective ne peut pas précéder la date de clôture prévue');
-    }
-    this.#dateClotureEffective = effective;
   }
 
   #definirStatut(statut) {
@@ -134,7 +122,8 @@ export class Vente {
   get vendeurId() { return this.#vendeurId; }
   get objetId() { return this.#objetId; }
   get conditions() { return this.#conditions; }
-  get dateClotureEffective() { return new Date(this.#dateClotureEffective); }
+  get periode() { return this.#conditions.periode; }
+  get dateClotureEffective() { return this.#conditions.periode.dateClotureEffective; }
   get statut() { return this.#statut; }
   get encheres() { return [...this.#encheres]; }
   get meilleureEnchere() { return this.#encheres.at(-1) ?? null; }
@@ -150,75 +139,56 @@ export class Vente {
 
   // ---------- Opérations du domaine ----------
 
-  // Ouverture : à partir de la date d'ouverture. Elle est aussi faite automatiquement
-  // par deposerEnchere() et cloturer(), l'ouverture étant déclenchée par le temps.
-  ouvrir(maintenant) {
-    const instant = versDate(maintenant, 'maintenant', ErreurVenteInvalide);
-    this.#verifierTransitionVers(StatutVente.OUVERTE);
-    if (instant.getTime() < this.#conditions.dateOuverture.getTime()) {
-      throw new ErreurTransitionInterdite(`La vente n'ouvre que le ${this.#conditions.dateOuverture.toISOString()}`);
-    }
-    this.#statut = StatutVente.OUVERTE;
-  }
-
   // Dépôt d'une enchère (I3 à I8). Retourne l'enchère acceptée.
+  // Toutes les règles sont vérifiées avant toute modification : une enchère refusée ne change rien (I8).
   deposerEnchere({ encherisseurId, montant }, maintenant) {
     const instant = versDate(maintenant, 'maintenant', ErreurVenteInvalide);
     this.#verifierNonTerminee();
     if (!Number.isInteger(encherisseurId) || encherisseurId <= 0) {
       throw new ErreurEnchereRefusee('encherisseurId doit être un entier positif');
     }
+    // I6 : le vendeur ne peut pas enchérir sur sa propre vente
     if (encherisseurId === this.#vendeurId) {
       throw new ErreurEnchereRefusee('Le vendeur ne peut pas enchérir sur sa propre vente');
     }
-    if (instant.getTime() < this.#conditions.dateOuverture.getTime()) {
-      throw new ErreurEnchereRefusee(`La vente n'est pas encore ouverte (ouverture le ${this.#conditions.dateOuverture.toISOString()})`);
+    // I3 : uniquement pendant la période [ouverture ; clôture effective[
+    if (this.periode.estAvantOuverture(instant)) {
+      throw new ErreurEnchereRefusee(`La vente n'est pas encore ouverte (ouverture le ${this.periode.dateOuverture.toISOString()})`);
     }
-    if (instant.getTime() >= this.#dateClotureEffective.getTime()) {
-      throw new ErreurEnchereRefusee(`La période d'enchères est terminée depuis le ${this.#dateClotureEffective.toISOString()}`);
+    if (this.periode.estTermineeA(instant)) {
+      throw new ErreurEnchereRefusee(`La période d'enchères est terminée depuis le ${this.periode.dateClotureEffective.toISOString()}`);
     }
+    // I4 / I5 : au moins le prix de départ, puis la meilleure enchère + l'incrément minimal
     const montantPropose = Montant.depuis(montant);
     const minimum = this.montantMinimumProchaineEnchere;
     if (!montantPropose.estSuperieurOuEgalA(minimum)) {
       throw new ErreurEnchereRefusee(`L'enchère doit être d'au moins ${minimum.valeur} (proposée : ${montantPropose.valeur})`);
     }
 
-    // Toutes les règles sont vérifiées : la vente peut être modifiée
+    // Toutes les règles sont vérifiées : la vente peut être modifiée.
+    // La vente s'ouvre dès la première enchère si elle était encore au statut CREEE (l'ouverture est déclenchée par le temps).
     if (this.#statut === StatutVente.CREEE) this.#statut = StatutVente.OUVERTE;
     const enchere = Enchere.creer({ encherisseurId, montant: montantPropose, deposeeLe: instant });
     this.#encheres.push(enchere);
     // I7 : une enchère dans les deux dernières minutes repousse la clôture de deux minutes
-    if (this.#dateClotureEffective.getTime() - instant.getTime() <= DEUX_MINUTES) {
-      this.#dateClotureEffective = new Date(this.#dateClotureEffective.getTime() + DEUX_MINUTES);
+    if (this.periode.clotureDansMoinsDe(DEUX_MINUTES, instant)) {
+      this.#conditions = this.#conditions.repousserCloture(DEUX_MINUTES);
     }
     return enchere;
   }
 
-  // Annulation par le vendeur, tant qu'aucune enchère n'a été acceptée et que la vente n'est pas clôturée (I9)
-  annuler(demandeurId, maintenant) {
-    const instant = versDate(maintenant, 'maintenant', ErreurVenteInvalide);
-    this.#verifierNonTerminee();
-    if (demandeurId !== this.#vendeurId) {
-      throw new ErreurActionNonAutorisee('Seul le vendeur peut annuler sa vente');
-    }
-    if (this.#encheres.length > 0) {
-      throw new ErreurTransitionInterdite('Impossible d\'annuler une vente qui a déjà reçu une enchère');
-    }
-    if (instant.getTime() >= this.#dateClotureEffective.getTime()) {
-      throw new ErreurTransitionInterdite('La période de vente est terminée : la vente doit être clôturée');
-    }
-    this.#verifierTransitionVers(StatutVente.ANNULEE);
-    this.#statut = StatutVente.ANNULEE;
-  }
-
-  // Clôture à partir de la date de clôture effective, et détermination du résultat (I10, I11)
+  // Clôture (I10, I11) : possible à partir de la date de clôture effective (prolongations comprises), une seule fois.
+  // Détermine le résultat : adjugée au meilleur enchérisseur si le prix de réserve est atteint, sinon sans acquéreur.
+  // Retourne le résultat.
   cloturer(maintenant) {
     const instant = versDate(maintenant, 'maintenant', ErreurVenteInvalide);
     this.#verifierNonTerminee();
-    if (instant.getTime() < this.#dateClotureEffective.getTime()) {
-      throw new ErreurTransitionInterdite(`La vente ne peut être clôturée qu'à partir du ${this.#dateClotureEffective.toISOString()}`);
+    if (!this.periode.estTermineeA(instant)) {
+      throw new ErreurTransitionInterdite(`La vente ne peut être clôturée qu'à partir du ${this.periode.dateClotureEffective.toISOString()}`);
     }
+    // Une vente encore CREEE (aucune enchère) passe par OUVERTE : l'ouverture est déclenchée par le temps
     if (this.#statut === StatutVente.CREEE) this.#statut = StatutVente.OUVERTE;
+    this.#verifierTransitionVers(StatutVente.CLOTUREE);
     this.#resultat = this.#calculerResultat();
     this.#statut = StatutVente.CLOTUREE;
     return this.#resultat;
